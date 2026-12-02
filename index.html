@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSI Inmunológico: Misión CAR-T</title>
+  <style>
+    :root {
+      --bg: #08121e;
+      --panel: #0f2035;
+      --border: #1e3a5f;
+      --accent: #00e5ff;
+      --accent-soft: rgba(0, 229, 255, 0.12);
+      --success: #00e676;
+      --danger: #ff5252;
+      --warning: #ffab40;
+      --text: #e6f1ff;
+      --muted: #8fa8c8;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #102845 0%, var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 780px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+
+    header {
+      background: #091728;
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .timer-box {
+      background: #050d17;
+      border: 1px solid var(--accent);
+      padding: 8px 16px;
+      border-radius: 10px;
+      text-align: center;
+      min-width: 120px;
+    }
+
+    .timer-box span {
+      display: block;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .timer-box strong {
+      font-size: 1.5rem;
+      font-family: monospace;
+      color: var(--accent);
+    }
+
+    .timer-box.danger {
+      border-color: var(--danger);
+      animation: pulse 1s infinite;
+    }
+    .timer-box.danger strong { color: var(--danger); }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .progress-bar {
+      display: flex;
+      background: #06101c;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .step-tab {
+      flex: 1;
+      text-align: center;
+      padding: 10px 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border-right: 1px solid var(--border);
+    }
+    .step-tab:last-child { border-right: none; }
+    .step-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: bold;
+    }
+    .step-tab.done {
+      color: var(--success);
+    }
+
+    main { padding: 24px; }
+
+    .screen { display: none; }
+    .screen.active { display: block; animation: fadeIn 0.35s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .clinical-box {
+      background: rgba(255, 82, 82, 0.08);
+      border-left: 4px solid var(--danger);
+      padding: 14px 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .info-card {
+      background: #0a1727;
+      border: 1px solid var(--border);
+      padding: 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+
+    h2 { margin-top: 0; font-size: 1.2rem; color: #fff; }
+    label { display: block; margin-bottom: 6px; font-size: 0.9rem; color: var(--muted); }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #06101c;
+      color: #fff;
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .grid-options {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    .option-btn {
+      background: #0a1727;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px;
+      border-radius: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 0.92rem;
+    }
+    .option-btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .option-btn.selected {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.2);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.2);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #04101c;
+      border: none;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 1rem;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 10px;
+      transition: opacity 0.2s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+
+    .feedback {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .feedback.error {
+      display: block;
+      background: rgba(255, 82, 82, 0.15);
+      border: 1px solid var(--danger);
+      color: #ffbaba;
+    }
+    .feedback.ok {
+      display: block;
+      background: rgba(0, 230, 118, 0.15);
+      border: 1px solid var(--success);
+      color: #b9f6ca;
+    }
+
+    .sequence-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .seq-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0a1727;
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 10px;
+      gap: 10px;
+    }
+
+    .seq-controls button {
+      background: #163050;
+      color: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      margin-left: 4px;
+    }
+    .seq-controls button:hover { background: var(--accent); color: #000; }
+
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    .certificate {
+      border: 2px solid var(--success);
+      background: linear-gradient(145deg, #081c24 0%, #0b2633 100%);
+      padding: 22px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .certificate h2 { color: var(--success); }
+    .cert-details {
+      text-align: left;
+      background: rgba(0,0,0,0.3);
+      padding: 14px;
+      border-radius: 8px;
+      margin: 16px 0;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="title-group">
+      <h1>🧬 CSI INMUNOLÓGICO: MISIÓN CAR-T</h1>
+      <p>Laboratorio de Bioingeniería y Sistemas Biológicos</p>
+    </div>
+    <div class="timer-box" id="timerBox">
+      <span>Tiempo Restante</span>
+      <strong id="timerDisplay">07:00</strong>
+    </div>
+  </header>
+
+  <div class="progress-bar">
+    <div class="step-tab active" id="tab0">Registro</div>
+    <div class="step-tab" id="tab1">1. Celular</div>
+    <div class="step-tab" id="tab2">2. Molecular</div>
+    <div class="step-tab" id="tab3">3. Homeostasis</div>
+    <div class="step-tab" id="tab4">4. Protocolo NCI</div>
+  </div>
+
+  <main>
+    <!-- PANTALLA 0: REGISTRO -->
+    <section class="screen active" id="screen0">
+      <div class="clinical-box">
+        <strong>🚨 ALERTA CLÍNICA — PACIENTE CERO:</strong><br>
+        Paciente de 19 años con <strong>Leucemia Linfoblástica Aguda</strong> en recaída. Sus linfocitos B malignos (con antígeno <strong>CD19</strong>) proliferan sin control y evaden al sistema inmune. Tienen <strong>7 minutos</strong> para diagnosticar la falla y aplicar la terapia biomédica <strong>CAR-T</strong>.
+      </div>
+
+      <h2>Registro del Equipo Investigador (Mínimo 5 integrantes)</h2>
+      <p style="font-size: 0.88rem; color: var(--muted); margin-top: -8px;">
+        Ingresa los nombres de los participantes para generar su certificado de evidencia al finalizar:
+      </p>
+      <input type="text" id="p1" placeholder="1. Nombre completo del integrante 1" />
+      <input type="text" id="p2" placeholder="2. Nombre completo del integrante 2" />
+      <input type="text" id="p3" placeholder="3. Nombre completo del integrante 3" />
+      <input type="text" id="p4" placeholder="4. Nombre completo del integrante 4" />
+      <input type="text" id="p5" placeholder="5. Nombre completo del integrante 5" />
+      <input type="text" id="p6" placeholder="6. Integrante adicional (opcional)" />
+
+      <button class="btn-primary" onclick="startMission()">Iniciar Misión y Correr Tiempo ▶</button>
+      <div class="feedback" id="fb0"></div>
+    </section>
+
+    <!-- PANTALLA 1: NIVEL CELULAR Y TISULAR -->
+    <section class="screen" id="screen1">
+      <span class="badge">ESTACIÓN 1 • NIVEL CELULAR Y TISULAR</span>
+      <h2>Frotis Sanguíneo y Evasión Inmunológica</h2>
+      <div class="info-card">
+        <strong>Reporte de Laboratorio:</strong> La médula ósea y la sangre periférica están saturadas de linfocitos B inmaduros tumorales que expresan el marcador de superficie <strong>CD19</strong>, desplazando a eritrocitos y plaquetas.
+      </div>
+      <p><strong>Reto:</strong> ¿Qué célula del sistema inmune adaptativo debería destruir estas células tumorales, pero está fallando porque el tumor logra evadir su reconocimiento?</p>
+
+      <div class="grid-options" id="s1Options">
+        <button class="option-btn" onclick="selectOption('s1', this, 'eritrocito')">
+          <strong>Eritrocito (Glóbulo Rojo)</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Encargado del transporte de oxígeno en sangre.</span>
+        </button>
+        <button class="option-btn" onclick="selectOption('s1', this, 'linfocitoT')">
+          <strong>Linfocito T Citotóxico</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Célula encargada de reconocer y destruir células infectadas o tumorales.</span>
+        </button>
+        <button class="option-btn" onclick="selectOption('s1', this, 'plaqueta')">
+          <strong>Plaqueta (Trombocito)</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Responsable de la coagulación tras daño tisular.</span>
+        </button>
+        <button class="option-btn" onclick="selectOption('s1', this, 'basofilo')">
+          <strong>Basófilo</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Libera histamina en reacciones alérgicas inmediatas.</span>
+        </button>
+      </div>
+
+      <button class="btn-primary" onclick="checkStep1()">Validar Diagnóstico Celular</button>
+      <div class="feedback" id="fb1"></div>
+    </section>
+
+    <!-- PANTALLA 2: NIVEL MOLECULAR -->
+    <section class="screen" id="screen2">
+      <span class="badge">ESTACIÓN 2 • NIVEL MOLECULAR (BIOINGENIERÍA)</span>
+      <h2>Diseño del Receptor de Antígeno Quimérico (CAR)</h2>
+      <div class="info-card">
+        Para reprogramar genéticamente al Linfocito T del paciente, debemos insertarle un <strong>receptor sintético híbrido (CAR)</strong> que combine dos funciones moleculares en una sola proteína de membrana.
+      </div>
+      <p><strong>Reto:</strong> Selecciona los <strong>2 dominios moleculares</strong> indispensables para construir el receptor CAR funcional:</p>
+
+      <div class="grid-options" id="s2Options">
+        <button class="option-btn" onclick="toggleMultiOption(this, 'anticuerpo')">
+          <strong>Dominio externo de Anticuerpo (scFv)</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Reconoce y se une específicamente al antígeno CD19 del tumor.</span>
+        </button>
+        <button class="option-btn" onclick="toggleMultiOption(this, 'hemoglobina')">
+          <strong>Subunidad Beta de Hemoglobina</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Capta moléculas de O₂ en los alvéolos pulmonares.</span>
+        </button>
+        <button class="option-btn" onclick="toggleMultiOption(this, 'activacion')">
+          <strong>Dominio interno de activación de Linfocito T</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Desencadena la cascada intracelular para destruir la célula maligna.</span>
+        </button>
+        <button class="option-btn" onclick="toggleMultiOption(this, 'insulina')">
+          <strong>Receptor Tirosina-Cinasa de Insulina</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Permite la entrada de glucosa al tejido muscular.</span>
+        </button>
+      </div>
+
+      <button class="btn-primary" onclick="checkStep2()">Ensamblar Receptor CAR</button>
+      <div class="feedback" id="fb2"></div>
+    </section>
+
+    <!-- PANTALLA 3: HOMEOSTASIS E INTEGRACIÓN -->
+    <section class="screen" id="screen3">
+      <span class="badge">ESTACIÓN 3 • HOMEOSTASIS E INTEGRACIÓN DE SISTEMAS</span>
+      <h2>Alerta Post-Infusión: Tormenta de Citocinas</h2>
+      <div class="clinical-box" style="border-color: var(--warning); background: rgba(255, 171, 64, 0.1);">
+        <strong>⚠️ MONITOR DE SIGNOS VITALES:</strong><br>
+        Temperatura: <strong>39.8 °C</strong> | Presión Arterial: <strong>80/50 mmHg (Hipotensión)</strong> | Interleucina-6 (IL-6): <strong>Crítica</strong>.
+      </div>
+      <p><strong>Reto de Aplicación:</strong> Al multiplicarse y atacar masivamente al tumor, las células CAR-T liberan grandes cantidades de citocinas. ¿Qué otros dos sistemas trabajan junto al inmunológico generando estos signos de alteración homeostática?</p>
+
+      <div class="grid-options" id="s3Options">
+        <button class="option-btn" onclick="selectOption('s3', this, 'digestivo_oseo')">
+          <strong>Sistema Digestivo y Esquelético</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Absorción intestinal y resorción de calcio óseo.</span>
+        </button>
+        <button class="option-btn" onclick="selectOption('s3', this, 'nervioso_cardio')">
+          <strong>Sistema Nervioso y Cardiovascular</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">El hipotálamo eleva la temperatura (fiebre) y ocurre vasodilatación sistémica (baja presión).</span>
+        </button>
+        <button class="option-btn" onclick="selectOption('s3', this, 'urinario_tegumentario')">
+          <strong>Sistema Urinario y Tegumentario</strong><br>
+          <span style="font-size:0.82rem; color:var(--muted);">Filtración glomerular y queratinización epidérmica.</span>
+        </button>
+      </div>
+
+      <button class="btn-primary" onclick="checkStep3()">Estabilizar Homeostasis</button>
+      <div class="feedback" id="fb3"></div>
+    </section>
+
+    <!-- PANTALLA 4: PROTOCOLO BIOMÉDICO NCI -->
+    <section class="screen" id="screen4">
+      <span class="badge">ESTACIÓN 4 • APLICACIÓN BIOMÉDICA (ESQUEMA NCI)</span>
+      <h2>Ordena el Protocolo de Terapia CAR-T</h2>
+      <p style="font-size: 0.9rem; color: var(--muted);">
+        Usa las flechas <strong>↑ / ↓</strong> para ordenar cronológicamente las 4 estaciones desde que se obtiene la sangre del paciente hasta que se destruye el tumor:
+      </p>
+
+      <div class="sequence-list" id="seqList"></div>
+
+      <button class="btn-primary" onclick="checkStep4()">Ejecutar Terapia y Salvar al Paciente</button>
+      <div class="feedback" id="fb4"></div>
+    </section>
+
+    <!-- PANTALLA 5: CERTIFICADO FINAL -->
+    <section class="screen" id="screen5">
+      <div class="certificate">
+        <h2>✅ ¡PACIENTE ESTABILIZADO! MISIÓN CUMPLIDA</h2>
+        <p style="color: var(--text); margin-bottom: 6px;">
+          El equipo ha integrado con éxito los niveles <strong>molecular, celular, tisular y sistémico</strong> mediante Ingeniería Biomédica.
+        </p>
+        <div class="cert-details" id="certSummary"></div>
+        <p style="font-size: 0.85rem; color: var(--accent);">
+          📸 <strong>Evidencia de Feria:</strong> Toma captura de pantalla de este certificado y muéstrala al equipo expositor.
+        </p>
+        <button class="btn-primary" onclick="location.reload()">Reiniciar para el Siguiente Equipo ↻</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  let timeLeft = 420; // 7 minutos en segundos
+  let timerInterval = null;
+  let teamNames = [];
+  let selections = { s1: null, s3: null };
+  let s2Selected = new Set();
+
+  // Orden correcto de estaciones NCI: 1, 2, 3, 4
+  let nciSteps = [
+    { id: 3, title: "Multiplicación en laboratorio", desc: "Se expanden millones de células reprogramadas en biorreactores." },
+    { id: 1, title: "Extracción por aféresis", desc: "Se obtienen linfocitos T directamente de la sangre del paciente." },
+    { id: 4, title: "Reinfusión y ataque dirigido", desc: "Las células CAR-T regresan al paciente y destruyen selectivamente las células CD19+." },
+    { id: 2, title: "Rediseño genético", desc: "Se inserta el gen del receptor quimérico sintético (anticuerpo + activación T)." }
+  ];
+
+  function startMission() {
+    const inputs = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
+      .map(id => document.getElementById(id).value.trim())
+      .filter(name => name.length > 0);
+
+    const fb = document.getElementById('fb0');
+    if (inputs.length < 5) {
+      fb.className = 'feedback error';
+      fb.textContent = `⚠️ Faltan integrantes: registraron ${inputs.length} de 5 mínimos requeridos por la rúbrica.`;
+      return;
+    }
+
+    teamNames = inputs;
+    fb.className = 'feedback';
+    goToScreen(1);
+
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      updateTimerDisplay();
+      if (timeLeft <= 60) {
+        document.getElementById('timerBox').classList.add('danger');
+      }
+      if (timeLeft <= 0) {
+        clearInterval(timerInterval);
+        alert("⏰ ¡Se acabó el tiempo de 7 minutos! Pueden terminar el paso actual para registrar su aprendizaje.");
+      }
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    const mins = Math.floor(Math.max(0, timeLeft) / 60);
+    const secs = Math.max(0, timeLeft) % 60;
+    document.getElementById('timerDisplay').textContent =
+      `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function goToScreen(num) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(`screen${num}`).classList.add('active');
+
+    for (let i = 0; i <= 4; i++) {
+      const tab = document.getElementById(`tab${i}`);
+      if (!tab) continue;
+      tab.classList.remove('active');
+      if (i < num) tab.classList.add('done');
+      if (i === num) tab.classList.add('active');
+    }
+
+    if (num === 4) renderSequence();
+  }
+
+  function selectOption(step, btn, value) {
+    btn.parentElement.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selections[step] = value;
+  }
+
+  function toggleMultiOption(btn, value) {
+    if (s2Selected.has(value)) {
+      s2Selected.delete(value);
+      btn.classList.remove('selected');
+    } else {
+      s2Selected.add(value);
+      btn.classList.add('selected');
+    }
+  }
+
+  function checkStep1() {
+    const fb = document.getElementById('fb1');
+    if (selections.s1 === 'linfocitoT') {
+      fb.className = 'feedback ok';
+      fb.textContent = "✅ ¡Correcto! Código desbloqueado: #19. Los linfocitos T necesitan ayuda para reconocer el antígeno CD19.";
+      setTimeout(() => goToScreen(2), 1100);
+    } else {
+      fb.className = 'feedback error';
+      fb.textContent = "❌ Célula incorrecta. Revisa qué glóbulo blanco destruye células tumorales.";
+    }
+  }
+
+  function checkStep2() {
+    const fb = document.getElementById('fb2');
+    if (s2Selected.size === 2 && s2Selected.has('anticuerpo') && s2Selected.has('activacion')) {
+      fb.className = 'feedback ok';
+      fb.textContent = "✅ ¡Receptor CAR ensamblado! Une reconocimiento específico (anticuerpo) + señal de ataque (linfocito T).";
+      setTimeout(() => goToScreen(3), 1200);
+    } else {
+      fb.className = 'feedback error';
+      fb.textContent = "❌ Ensamblaje fallido. Debes seleccionar exactamente los 2 dominios que forman el receptor quimérico.";
+    }
+  }
+
+  function checkStep3() {
+    const fb = document.getElementById('fb3');
+    if (selections.s3 === 'nervioso_cardio') {
+      fb.className = 'feedback ok';
+      fb.textContent = "✅ ¡Exacto! El control térmico (hipotálamo) y el tono vascular regulan la homeostasis durante la respuesta inmune.";
+      setTimeout(() => goToScreen(4), 1200);
+    } else {
+      fb.className = 'feedback error';
+      fb.textContent = "❌ Revisa los signos vitales: fiebre (39.8 °C) e hipotensión arterial.";
+    }
+  }
+
+  function renderSequence() {
+    const list = document.getElementById('seqList');
+    list.innerHTML = '';
+    nciSteps.forEach((item, index) => {
+      const div = document.createElement('div');
+      div.className = 'seq-item';
+      div.innerHTML = `
+        <div>
+          <strong>Paso ${index + 1}: ${item.title}</strong>
+          <div style="font-size:0.83rem; color:var(--muted); margin-top:3px;">${item.desc}</div>
+        </div>
+        <div class="seq-controls">
+          <button onclick="moveStep(${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
+          <button onclick="moveStep(${index}, 1)" ${index === nciSteps.length - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  function moveStep(index, dir) {
+    const newIndex = index + dir;
+    if (newIndex < 0 || newIndex >= nciSteps.length) return;
+    const temp = nciSteps[index];
+    nciSteps[index] = nciSteps[newIndex];
+    nciSteps[newIndex] = temp;
+    renderSequence();
+  }
+
+  function checkStep4() {
+    const fb = document.getElementById('fb4');
+    const isCorrect = nciSteps.every((item, idx) => item.id === idx + 1);
+
+    if (isCorrect) {
+      clearInterval(timerInterval);
+      const minsUsed = Math.floor((420 - timeLeft) / 60);
+      const secsUsed = (420 - timeLeft) % 60;
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      document.getElementById('certSummary').innerHTML = `
+        <strong>👥 Integrantes (${teamNames.length}):</strong> ${teamNames.join(', ')}<br>
+        <strong>⏱️ Tiempo empleado:</strong> ${minsUsed} min ${secsUsed} seg (Hora: ${now})<br>
+        <strong>🧬 Protocolo aplicado:</strong> 1. Aféresis → 2. Rediseño Genético CAR → 3. Expansión Celular → 4. Reinfusión y Ataque CD19+<br>
+        <strong>⚖️ Homeostasis:</strong> Control de tormenta de citocinas (IL-6) e integración inmunológica-cardiovascular-nerviosa.
+      `;
+      goToScreen(5);
+    } else {
+      fb.className = 'feedback error';
+      fb.textContent = "❌ El orden clínico no es correcto. Piensa: primero debes extraer las células del paciente antes de modificarlas.";
+    }
+  }
+</script>
+
+</body>
+</html>
