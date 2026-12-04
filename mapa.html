@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa Mental Interactivo — Sistema Inmunológico</title>
+  <style>
+    :root {
+      --bg: #f6f3ec;
+      --surface: #ffffff;
+      --ink: #1e293b;
+      --muted: #5b6778;
+      --border: #dfd8cb;
+      --c-core: #1e3a5f;
+      --c-mol: #0d9488;
+      --c-cel: #2563eb;
+      --c-sys: #7c3aed;
+      --c-bio: #dc2626;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: var(--c-core);
+    }
+
+    header p {
+      margin: 2px 0 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 600;
+    }
+
+    .filter-btn:hover, .filter-btn.active {
+      background: var(--c-core);
+      color: #fff;
+      border-color: var(--c-core);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      flex: 1;
+      min-height: calc(100vh - 76px);
+    }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .map-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: hidden;
+      min-height: 540px;
+    }
+
+    svg.map-svg {
+      width: 100%;
+      max-width: 680px;
+      height: auto;
+      overflow: visible;
+    }
+
+    .link-line {
+      stroke: #cbd5e1;
+      stroke-width: 2.5;
+      transition: all 0.25s ease;
+    }
+
+    .link-line.active {
+      stroke-width: 4.5;
+    }
+
+    .node-group {
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.25s ease;
+    }
+
+    .node-group.dimmed { opacity: 0.25; }
+
+    .node-rect {
+      rx: 12;
+      ry: 12;
+      fill: #ffffff;
+      stroke-width: 2.5;
+      filter: drop-shadow(0 4px 10px rgba(30, 41, 59, 0.08));
+      transition: all 0.2s ease;
+    }
+
+    .node-group:hover .node-rect,
+    .node-group.selected .node-rect {
+      stroke-width: 4;
+      filter: drop-shadow(0 8px 18px rgba(30, 41, 59, 0.16));
+    }
+
+    .node-label {
+      font-size: 12px;
+      font-weight: 700;
+      fill: var(--ink);
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    .node-sub {
+      font-size: 9.5px;
+      fill: var(--muted);
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    .center-circle {
+      fill: var(--c-core);
+      filter: drop-shadow(0 10px 22px rgba(30, 58, 95, 0.28));
+      cursor: pointer;
+    }
+
+    .detail-panel {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .detail-panel { border-left: none; border-top: 1px solid var(--border); }
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+
+    .detail-panel h2 {
+      margin: 0 0 10px;
+      font-size: 1.35rem;
+      color: var(--ink);
+    }
+
+    .lead {
+      margin: 0 0 16px;
+      font-size: 0.95rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .points-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .points-list li {
+      background: var(--bg);
+      border-left: 4px solid var(--c-core);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .nav-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      gap: 10px;
+    }
+
+    .nav-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .nav-btn:hover {
+      background: var(--c-core);
+      color: #fff;
+      border-color: var(--c-core);
+    }
+
+    .team-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🧬 Mapa Mental Interactivo: Sistema Inmunológico</h1>
+    <p>Defensa, Vigilancia y Equilibrio Biológico • Equipo 7 (Haz clic en cualquier nodo para explorar)</p>
+  </div>
+  <div class="filters">
+    <button class="filter-btn active" onclick="filterCategory('all', this)">Todos (10)</button>
+    <button class="filter-btn" onclick="filterCategory('mol', this)">Molecular</button>
+    <button class="filter-btn" onclick="filterCategory('cel', this)">Celular y Tisular</button>
+    <button class="filter-btn" onclick="filterCategory('sys', this)">Orgánico y Sistémico</button>
+    <button class="filter-btn" onclick="filterCategory('bio', this)">Clínico y Biomédico</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <section class="map-stage">
+    <svg class="map-svg" viewBox="0 0 700 580" id="mindMapSvg"></svg>
+  </section>
+
+  <aside class="detail-panel">
+    <div id="detailContent"></div>
+    <div>
+      <div class="nav-footer">
+        <button class="nav-btn" onclick="stepNode(-1)">← Anterior</button>
+        <span id="counterText" style="font-size:0.82rem; color:var(--muted); font-weight:600;">1 / 10</span>
+        <button class="nav-btn" onclick="stepNode(1)">Siguiente →</button>
+      </div>
+      <p class="team-note" style="margin:12px 0 0;">
+        Integrantes: Aram Murguía • Aldo Cordero • Estevan Briones • Esteban Jiménez
+      </p>
+    </div>
+  </aside>
+</div>
+
+<script>
+  const COLORS = {
+    mol: '#0d9488',
+    cel: '#2563eb',
+    sys: '#7c3aed',
+    bio: '#dc2626'
+  };
+
+  const CAT_LABELS = {
+    mol: 'Nivel Molecular',
+    cel: 'Nivel Celular y Tisular',
+    sys: 'Nivel Orgánico y Sistémico',
+    bio: 'Patología y Biomedicina'
+  };
+
+  const NODES = [
+    {
+      id: 0,
+      short: "1. Función",
+      sub: "Vigilancia y memoria",
+      cat: "sys",
+      angle: -90,
+      title: "Función Principal del Sistema",
+      lead: "Distingue lo propio de lo extraño para mantenernos vivos y en equilibrio biológico.",
+      points: [
+        "<strong>Vigilancia continua:</strong> Monitorea constantemente contra virus, bacterias y células alteradas.",
+        "<strong>Respuesta específica:</strong> Diseñada a la medida de cada amenaza detectada.",
+        "<strong>Memoria biológica:</strong> Conserva registro de patógenos previos para acelerar futuras defensas."
+      ]
+    },
+    {
+      id: 1,
+      short: "2. Órganos",
+      sub: "Primarios y secundarios",
+      cat: "sys",
+      angle: -54,
+      title: "¿Dónde nacen y dónde actúan nuestras defensas?",
+      lead: "Se divide en órganos donde las células maduran y órganos donde se activan frente a amenazas.",
+      points: [
+        "<strong>Órganos primarios (Maduración):</strong> La <em>médula ósea roja</em> fabrica todas las células inmunitarias y madura los linfocitos B; el <em>timo</em> entrena a los linfocitos T para que no ataquen al propio cuerpo.",
+        "<strong>Órganos secundarios (Activación):</strong> Los <em>ganglios linfáticos</em> filtran la linfa, el <em>bazo</em> filtra la sangre y retira glóbulos rojos envejecidos, y el <em>MALT</em> (amígdalas y placas de Peyer) resguarda las mucosas."
+      ]
+    },
+    {
+      id: 2,
+      short: "3. Célula Clave",
+      sub: "El Linfocito",
+      cat: "cel",
+      angle: -18,
+      title: "Célula Representativa: El Linfocito",
+      lead: "Célula estrella por su capacidad de reconocer antígenos específicos y conservar memoria durante años.",
+      points: [
+        "<strong>Linfocito B (Inmunidad humoral):</strong> Fabrica anticuerpos específicos.",
+        "<strong>Linfocito T CD4+ (Coordinación):</strong> Dirige la estrategia inmune liberando citocinas.",
+        "<strong>Linfocito T CD8+ (Inmunidad celular):</strong> Elimina directamente células infectadas o tumorales.",
+        "<strong>Puente inmune:</strong> Macrófagos y células dendríticas capturan y presentan el antígeno."
+      ]
+    },
+    {
+      id: 3,
+      short: "4. Tejido",
+      sub: "Tejido Linfoide",
+      cat: "cel",
+      angle: 18,
+      title: "Tejido Principal: Tejido Linfoide",
+      lead: "Tejido conjuntivo reticular especializado donde las células inmunitarias se agrupan para comunicarse rápido.",
+      points: [
+        "<strong>Red de fibras reticulares (Estroma):</strong> Forma el andamiaje físico que sostiene a las células.",
+        "<strong>Folículos linfoides:</strong> Zonas de alta concentración de linfocitos B.",
+        "<strong>Centros germinales:</strong> Zonas más claras donde los linfocitos se multiplican activamente al detectar un patógeno."
+      ]
+    },
+    {
+      id: 4,
+      short: "5. Moléculas",
+      sub: "Anticuerpos y MHC",
+      cat: "mol",
+      angle: 54,
+      title: "Herramientas Moleculares de Reconocimiento",
+      lead: "Proteínas especializadas que permiten identificar invasores y presentar señales celulares.",
+      points: [
+        "<strong>Anticuerpos / Inmunoglobulinas (IgG, IgM, IgA, IgE, IgD):</strong> Proteínas en forma de 'Y' que neutralizan toxinas, marcan patógenos para fagocitosis y activan el complemento.",
+        "<strong>MHC Clase I:</strong> Exhibe señales internas de la célula a los linfocitos T CD8+.",
+        "<strong>MHC Clase II:</strong> Muestra fragmentos de invasores externos a los linfocitos T CD4+."
+      ]
+    },
+    {
+      id: 5,
+      short: "6. Estructura",
+      sub: "Forma 'Y' y función",
+      cat: "mol",
+      angle: 90,
+      title: "Relación Estructura – Función (Anticuerpo)",
+      lead: "Cada región geométrica de la inmunoglobulina cumple un papel mecánico y biológico preciso.",
+      points: [
+        "<strong>Brazos hipervariables (Fab):</strong> Geometría única que encaja como llave y cerradura con un único antígeno (epítope).",
+        "<strong>Tallo constante (Fc):</strong> Expuesto hacia afuera; sirve de ancla para que los macrófagos devoren al patógeno capturado.",
+        "<strong>Región bisagra flexible:</strong> Permite que los brazos se abran o cierren para atrapar antígenos a distintas distancias."
+      ]
+    },
+    {
+      id: 6,
+      short: "7. Homeostasis",
+      sub: "Equilibrio dinámico",
+      cat: "sys",
+      angle: 126,
+      title: "Papel en la Homeostasis: Atacar sin Autodestruirse",
+      lead: "El equilibrio inmunológico requiere tanto activar defensas como frenarlas a tiempo.",
+      points: [
+        "<strong>1. Limpieza y tolerancia:</strong> Retira millones de células muertas cada día y convive en paz con la microbiota benéfica.",
+        "<strong>2. Freno antiinflamatorio:</strong> Los linfocitos Treg y la citocina IL-10 detienen el ataque para no dañar tejidos sanos.",
+        "<strong>3. Inmunovigilancia:</strong> Patrulla constantemente y elimina células con mutaciones antes de que formen tumores."
+      ]
+    },
+    {
+      id: 7,
+      short: "8. Integración",
+      sub: "Otros sistemas",
+      cat: "sys",
+      angle: 162,
+      title: "Relación con Otros Sistemas",
+      lead: "El sistema inmunológico opera en red con todo el organismo para responder de forma coordinada.",
+      points: [
+        "<strong>Óseo:</strong> Aporta la médula roja donde nacen las células inmunitarias.",
+        "<strong>Cardiovascular y Linfático:</strong> Funcionan como autopistas de transporte y drenaje.",
+        "<strong>Piel y Digestivo:</strong> Bloquean la entrada de patógenos y albergan microbiota protectora.",
+        "<strong>Nervioso y Endocrino:</strong> Regulan la respuesta mediante fiebre hipotalámica y cortisol."
+      ]
+    },
+    {
+      id: 8,
+      short: "9. Leucemia",
+      sub: "Linfoblástica Aguda",
+      cat: "bio",
+      angle: 198,
+      title: "Enfermedad Asociada: Leucemia Linfoblástica Aguda",
+      lead: "Proliferación descontrolada en la médula ósea que deja al cuerpo indefenso.",
+      points: [
+        "<strong>Descontrol en médula ósea:</strong> Una mutación genética hace que los linfoblastos se multipliquen sin parar y sin madurar.",
+        "<strong>Desplazamiento celular:</strong> Saturan la médula e impiden fabricar leucocitos, glóbulos rojos y plaquetas sanas.",
+        "<strong>Fallo inmunológico:</strong> Aunque sobran glóbulos blancos, no defienden al cuerpo; aparecen infecciones graves, anemia y sangrados."
+      ]
+    },
+    {
+      id: 9,
+      short: "10. CAR-T",
+      sub: "Terapia Biomédica",
+      cat: "bio",
+      angle: 234,
+      title: "Aplicación Biomédica: Terapia con Células CAR-T",
+      lead: "Ingeniería celular que reprograma los linfocitos del paciente; usada en leucemias/linfomas e investigada para lupus grave.",
+      points: [
+        "<strong>1. Extracción:</strong> Se obtienen linfocitos T de la sangre del paciente mediante aféresis.",
+        "<strong>2. Rediseño genético:</strong> Se inserta un receptor quimérico sintético (reconocimiento de anticuerpo + activación de linfocito T).",
+        "<strong>3. Multiplicación:</strong> Se expanden millones de células reprogramadas en laboratorio.",
+        "<strong>4. Ataque dirigido:</strong> Al reinfundirse, destruyen selectivamente las células tumorales."
+      ]
+    }
+  ];
+
+  let selectedId = 0;
+  let activeFilter = 'all';
+
+  function renderMap() {
+    const svg = document.getElementById('mindMapSvg');
+    const cx = 350, cy = 290, rx = 250, ry = 215;
+    let html = '';
+
+    // 1. Dibujar líneas primero
+    NODES.forEach(n => {
+      const rad = (n.angle * Math.PI) / 180;
+      const x = cx + rx * Math.cos(rad);
+      const y = cy + ry * Math.sin(rad);
+      const isSelected = n.id === selectedId;
+      const col = COLORS[n.cat];
+
+      html += `<line class="link-line ${isSelected ? 'active' : ''}"
+        x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"
+        style="stroke:${isSelected ? col : '#cbd5e1'}; opacity:${(activeFilter !== 'all' && n.cat !== activeFilter) ? 0.18 : 1};" />`;
+    });
+
+    // 2. Dibujar nodos periféricos
+    NODES.forEach(n => {
+      const rad = (n.angle * Math.PI) / 180;
+      const x = cx + rx * Math.cos(rad);
+      const y = cy + ry * Math.sin(rad);
+      const isSelected = n.id === selectedId;
+      const isDimmed = activeFilter !== 'all' && n.cat !== activeFilter;
+      const col = COLORS[n.cat];
+
+      html += `
+        <g class="node-group ${isSelected ? 'selected' : ''} ${isDimmed ? 'dimmed' : ''}"
+           onclick="selectNode(${n.id})">
+          <rect class="node-rect" x="${x - 66}" y="${y - 25}" width="132" height="50"
+                style="stroke:${col}; fill:${isSelected ? '#f8fafc' : '#ffffff'};" />
+          <text class="node-label" x="${x}" y="${y - 3}">${n.short}</text>
+          <text class="node-sub" x="${x}" y="${y + 13}">${n.sub}</text>
+        </g>
+      `;
+    });
+
+    // 3. Nodo central
+    html += `
+      <g onclick="filterCategory('all', document.querySelector('.filter-btn'))">
+        <circle class="center-circle" cx="${cx}" cy="${cy}" r="66" />
+        <text x="${cx}" y="${cy - 8}" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800">SISTEMA</text>
+        <text x="${cx}" y="${cy + 10}" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800">INMUNOLÓGICO</text>
+        <text x="${cx}" y="${cy + 26}" text-anchor="middle" fill="#cbd5e1" font-size="9.5">Homeostasis</text>
+      </g>
+    `;
+
+    svg.innerHTML = html;
+  }
+
+  function renderDetail() {
+    const n = NODES[selectedId];
+    const col = COLORS[n.cat];
+    document.getElementById('detailContent').innerHTML = `
+      <span class="tag" style="background:${col};">${CAT_LABELS[n.cat]}</span>
+      <h2>${n.title}</h2>
+      <p class="lead">${n.lead}</p>
+      <ul class="points-list">
+        ${n.points.map(p => `<li style="border-left-color:${col};">${p}</li>`).join('')}
+      </ul>
+    `;
+    document.getElementById('counterText').textContent = `${selectedId + 1} / ${NODES.length}`;
+  }
+
+  function selectNode(id) {
+    selectedId = id;
+    renderMap();
+    renderDetail();
+  }
+
+  function stepNode(dir) {
+    selectedId = (selectedId + dir + NODES.length) % NODES.length;
+    renderMap();
+    renderDetail();
+  }
+
+  function filterCategory(cat, btn) {
+    activeFilter = cat;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    if (cat !== 'all') {
+      const firstMatch = NODES.find(n => n.cat === cat);
+      if (firstMatch) selectedId = firstMatch.id;
+    }
+    renderMap();
+    renderDetail();
+  }
+
+  renderMap();
+  renderDetail();
+</script>
+
+</body>
+</html>
