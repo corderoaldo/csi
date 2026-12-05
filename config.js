@@ -1,14 +1,14 @@
 // =========================================================
 // 1. CONFIGURACIÓN DE FIREBASE (Pega aquí tus datos reales)
 // =========================================================
-const FIREBASE_CONFIG = {
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_PROYECTO.firebaseapp.com",
-  databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
-  projectId: "TU_PROYECTO",
-  storageBucket: "TU_PROYECTO.appspot.com",
-  messagingSenderId: "TU_SENDER_ID",
-  appId: "TU_APP_ID"
+const firebaseConfig = {
+  apiKey: "AIzaSyBh_fo7CJigvI9Nd_gT6PDVaajjrx6ePs4",
+  authDomain: "csi-inmunologico.firebaseapp.com",
+  databaseURL: "https://csi-inmunologico-default-rtdb.firebaseio.com",
+  projectId: "csi-inmunologico",
+  storageBucket: "csi-inmunologico.firebasestorage.app",
+  messagingSenderId: "1091821160416",
+  appId: "1:1091821160416:web:e08c7d7247a1e5368f8d85"
 };
 
 let db = null;
