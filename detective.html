@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detective Móvil — CSI Inmunológico</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: #0b0f17;
+      color: #edf2f7;
+      min-height: 100vh;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .app { width: 100%; max-width: 480px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #141c2b;
+      border: 1px solid #2a3750;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+    }
+    .card {
+      background: #141c2b;
+      border: 1px solid #2a3750;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 14px;
+    }
+    h2 { font-size: 1.25rem; margin-bottom: 8px; color: #f5b700; }
+    p { font-size: 0.92rem; color: #cbd5e1; line-height: 1.45; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #354766;
+      background: #0b0f17;
+      color: #fff;
+      font-size: 1rem;
+      margin: 10px 0 16px;
+    }
+    .role-btn, .choice-btn {
+      width: 100%;
+      text-align: left;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 14px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .role-btn:hover, .choice-btn:hover { border-color: #f5b700; background: #1e293b; }
+    .choice-btn:disabled, .role-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .choice-btn strong { display: block; color: #38bdf8; margin-bottom: 4px; font-size: 0.95rem; }
+    .choice-btn span { font-size: 0.84rem; color: #cbd5e1; }
+    .clue-box {
+      background: #fef9c3;
+      color: #1e293b;
+      border-left: 5px solid #ca8a04;
+      padding: 14px;
+      border-radius: 8px;
+      margin: 12px 0 16px;
+      font-weight: 500;
+    }
+    .btn-action {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      background: #f5b700;
+      color: #0b0f17;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .status-banner {
+      text-align: center;
+      padding: 16px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid #10b981;
+      color: #a7f3d0;
+      font-weight: 700;
+    }
+    .lock-banner {
+      text-align: center;
+      padding: 16px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid #38bdf8;
+      color: #bae6fd;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <span id="roleHeader">🕵️ Sin rol asignado</span>
+      <span id="hpMini">💚 100 HP</span>
+    </div>
+    <div id="view"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const ROOM = (params.get("room") || "CASO07").toUpperCase();
+    initFirebase();
+
+    let myName = "";
+    let myRole = null;
+    let showVoteMenu = false;
+    let state = { phase: "lobby", timeLeft: 600, players: {}, votes: {}, discardedSuspects: [], act2Solved: {}, act3Step: 1 };
+
+    // Barajar una sola vez por sesión para que no salten las opciones al refrescar
+    const shuffledAct2 = {};
+    GAME_DATA.act2Levels.forEach(l => { shuffledAct2[l.level] = [...l.cards].sort(() => Math.random() - 0.5); });
+    const shuffledAct3 = {};
+    GAME_DATA.act3Stations.forEach(s => { shuffledAct3[s.step] = [...s.options].sort(() => Math.random() - 0.5); });
+
+    let roomRef = null;
+    if (!isOfflineMode && db) {
+      roomRef = db.ref(`rooms/${ROOM}`);
+      roomRef.on("value", (snap) => {
+        if (!snap.exists()) return;
+        const v = snap.val();
+        state = {
+          phase: v.phase || "lobby",
+          timeLeft: v.timeLeft ?? 600,
+          players: v.players || {},
+          votes: v.votes || {},
+          discardedSuspects: v.discardedSuspects || [],
+          act2Solved: v.act2Solved || {},
+          act3Step: v.act3Step || 1
+        };
+        render();
+      });
+    } else {
+      render();
+    }
+
+    function joinRole(roleId) {
+      const input = document.getElementById("playerName");
+      myName = (input && input.value.trim()) || "Detective";
+      myRole = roleId;
+      document.getElementById("roleHeader").textContent = `${GAME_DATA.roles[roleId].icon} ${GAME_DATA.roles[roleId].name} (${myName})`;
+      if (!isOfflineMode && roomRef) {
+        roomRef.child(`players/${roleId}`).set({ name: myName, joinedAt: Date.now() });
+      }
+      render();
+    }
+
+    function castVote(suspectId) {
+      if (!isOfflineMode && roomRef) {
+        roomRef.child(`votes/${myRole}`).set(suspectId);
+      } else {
+        state.votes[myRole] = suspectId;
+      }
+      showVoteMenu = false;
+      render();
+    }
+
+    function submitAct2(level, cardId) {
+      if (!isOfflineMode && roomRef) {
+        roomRef.child("actions").push({ type: "act2_submit", role: myRole, level, cardId });
+      } else {
+        alert("Modo Offline: indica tu respuesta al moderador del tablero.");
+      }
+    }
+
+    function submitAct3(step, optionId) {
+      if (!isOfflineMode && roomRef) {
+        roomRef.child("actions").push({ type: "act3_submit", role: myRole, step, optionId });
+      } else {
+        alert("Modo Offline: indica tu respuesta al moderador del tablero.");
+      }
+    }
+
+    function render() {
+      document.getElementById("hpMini").textContent = `💚 ${secondsToHP(state.timeLeft)} HP • ${formatTime(state.timeLeft)}`;
+      const view = document.getElementById("view");
+
+      // 1. Selección de rol
+      if (!myRole) {
+        const buttons = Object.values(GAME_DATA.roles).map(r => {
+          const taken = state.players[r.id];
+          return `
+            <button class="role-btn" onclick="joinRole('${r.id}')">
+              <strong>${r.icon} ${r.name}</strong>
+              <span style="float:right;color:${taken ? "#f59e0b" : "#10b981"};font-size:0.8rem;">
+                ${taken ? `Ocupado (${taken.name})` : "Disponible"}
+              </span>
+            </button>
+          `;
+        }).join("");
+
+        view.innerHTML = `
+          <div class="card">
+            <h2>Identificación de Detective</h2>
+            <p>Sala: <strong>${ROOM}</strong>. Escribe tu nombre y selecciona tu especialidad:</p>
+            <input id="playerName" type="text" placeholder="Tu nombre..." value="${myName}" />
+            ${buttons}
+          </div>
+        `;
+        return;
+      }
+
+      const roleData = GAME_DATA.roles[myRole];
+
+      if (state.phase === "lobby") {
+        view.innerHTML = `
+          <div class="card">
+            <h2>${roleData.icon} Rol Confirmado: ${roleData.name}</h2>
+            <p>Mira la pantalla proyectada. El caso comenzará en cuanto los 5 detectives estén listos.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.phase === "collapse") {
+        view.innerHTML = `<div class="card"><h2 style="color:#ef4444;">⚠️ COLAPSO SISTÉMICO</h2><p>Esperando reanimación de emergencia en el tablero principal...</p></div>`;
+        return;
+      }
+
+      if (state.phase === "victory") {
+        view.innerHTML = `<div class="card"><div class="status-banner">✅ CASO CERRADO<br>Homeostasis restaurada. ¡Mira tu certificado en la pantalla proyectada!</div></div>`;
+        return;
+      }
+
+      // ACTO 1
+      if (state.phase === "act1") {
+        const myVote = state.votes[myRole];
+        if (myVote) {
+          const s = GAME_DATA.suspects.find(x => x.id === Number(myVote));
+          view.innerHTML = `
+            <div class="card">
+              <h2>Acto 1: Pista Secreta</h2>
+              <div class="clue-box">${roleData.act1Clue}</div>
+              <div class="status-banner">🗳️ Voto emitido por: ${s ? s.alias : myVote}<br>Esperando a los demás detectives...</div>
+            </div>
+          `;
+          return;
+        }
+
+        const voteList = GAME_DATA.suspects.map(s => {
+          const disc = state.discardedSuspects.includes(s.id);
+          return `
+            <button class="choice-btn" ${disc ? "disabled" : ""} onclick="castVote(${s.id})">
+              <strong>${s.icon} ${s.alias} (${s.subtitle})</strong>
+              <span>${disc ? "INOCENTE DESCARTADO" : s.profile}</span>
+            </button>
+          `;
+        }).join("");
+
+        view.innerHTML = `
+          <div class="card">
+            <h2>Acto 1: Tu Pista Exclusiva</h2>
+            <p>Compártela en voz alta con tu equipo para descartar sospechosos:</p>
+            <div class="clue-box">${roleData.act1Clue}</div>
+            ${!showVoteMenu
+              ? `<button class="btn-action" onclick="showVoteMenu=true;render()">🗳️ VOTAR POR EL CULPABLE</button>`
+              : `<p style="margin-bottom:10px;font-weight:700;color:#f5b700;">Selecciona al sospechoso culpable:</p>${voteList}`
+            }
+          </div>
+        `;
+        return;
+      }
+
+      // ACTO 2
+      if (state.phase === "act2") {
+        const lvl = GAME_DATA.act2Levels.find(l => l.roleId === myRole);
+        if (state.act2Solved[lvl.level]) {
+          view.innerHTML = `
+            <div class="card">
+              <h2>${lvl.label}</h2>
+              <div class="status-banner">📌 ¡Tarjeta clavada en el muro!<br>Apoya a tus compañeros para completar los 5 hilos rojos.</div>
+            </div>
+          `;
+          return;
+        }
+
+        const cardsHtml = shuffledAct2[lvl.level].map(c => `
+          <button class="choice-btn" onclick="submitAct2(${lvl.level}, '${c.id}')">
+            <strong>${c.title}</strong>
+            <span>${c.desc}</span>
+          </button>
+        `).join("");
+
+        view.innerHTML = `
+          <div class="card">
+            <h2>Acto 2: ${lvl.label}</h2>
+            <p style="margin-bottom:14px;">Elige la evidencia correcta del caso LLA para clavarla en tu tachuela (Error: -15 HP):</p>
+            ${cardsHtml}
+          </div>
+        `;
+        return;
+      }
+
+      // ACTO 3
+      if (state.phase === "act3") {
+        const st = GAME_DATA.act3Stations.find(s => s.roleId === myRole);
+        if (state.act3Step > st.step) {
+          view.innerHTML = `
+            <div class="card">
+              <h2>${st.title}</h2>
+              <div class="status-banner">✅ Estación completada.<br>Ayuda a los siguientes especialistas en la cadena CAR-T.</div>
+            </div>
+          `;
+          return;
+        }
+        if (state.act3Step < st.step) {
+          const currentSt = GAME_DATA.act3Stations.find(s => s.step === state.act3Step);
+          const currentRole = GAME_DATA.roles[currentSt.roleId];
+          view.innerHTML = `
+            <div class="card">
+              <h2>${st.title}</h2>
+              <div class="lock-banner">
+                🔒 Estación en espera.<br><br>
+                Turno actual: <strong>${currentRole.icon} ${currentRole.name}</strong> (${currentSt.title}).<br>
+                Tu módulo se desbloqueará al completarse la estación anterior.
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        const optsHtml = shuffledAct3[st.step].map(o => `
+          <button class="choice-btn" onclick="submitAct3(${st.step}, '${o.id}')">
+            <strong>${o.title}</strong>
+            <span>${o.desc}</span>
+          </button>
+        `).join("");
+
+        view.innerHTML = `
+          <div class="card">
+            <h2>🔵 ¡ES TU TURNO! — ${st.title}</h2>
+            <p style="margin-bottom:14px;">Selecciona el paso correcto de bioingeniería CAR-T (Error: -15 HP):</p>
+            ${optsHtml}
+          </div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>

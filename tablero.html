@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tablero CSI — Sistema Inmunológico</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="config.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #141c2b;
+      --border: #2a3750;
+      --yellow: #f5b700;
+      --red: #ef4444;
+      --green: #10b981;
+      --blue: #38bdf8;
+      --text: #edf2f7;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* HEADER & HOMEOSTASIS BAR */
+    header {
+      background: #0f1623;
+      border-bottom: 2px solid var(--border);
+      padding: 14px 28px;
+      display: grid;
+      grid-template-columns: 260px 1fr 220px;
+      align-items: center;
+      gap: 20px;
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand span { font-size: 0.75rem; color: var(--yellow); font-weight: 800; letter-spacing: 1.5px; }
+    .brand h1 { font-size: 1.35rem; }
+
+    .hp-wrapper { display: flex; flex-direction: column; gap: 6px; }
+    .hp-header { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 700; }
+    .hp-bar-bg {
+      width: 100%;
+      height: 22px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .hp-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--green);
+      transition: width 0.5s ease, background 0.4s ease;
+    }
+
+    .timer-box { text-align: right; }
+    .timer { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+    .room-tag { font-size: 0.8rem; color: var(--muted); }
+
+    /* MAIN STAGE */
+    main {
+      flex: 1;
+      padding: 24px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+    .act-title {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .act-title .pill {
+      display: inline-block;
+      background: rgba(245, 183, 0, 0.15);
+      color: var(--yellow);
+      border: 1px solid var(--yellow);
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+    .act-title h2 { font-size: 1.7rem; }
+    .act-title p { color: var(--muted); margin-top: 4px; }
+
+    /* LOBBY */
+    .lobby-box {
+      max-width: 820px;
+      margin: auto;
+      text-align: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+    }
+    .lobby-roles {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin: 26px 0;
+    }
+    .role-slot {
+      background: #0d1320;
+      border: 1px dashed #3b4c6b;
+      border-radius: 10px;
+      padding: 14px 10px;
+    }
+    .role-slot.joined { border: 2px solid var(--green); background: rgba(16,185,129,0.1); }
+    .role-slot .icon { font-size: 1.8rem; margin-bottom: 6px; }
+    .role-slot .rname { font-weight: 700; font-size: 0.9rem; }
+    .role-slot .pname { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #f5b700, #d97706);
+      color: #0b0f17;
+      border: none;
+      padding: 14px 32px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    /* ACT 1: SUSPECTS */
+    .suspects-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+      margin: 12px 0 22px;
+    }
+    .suspect-card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 250px;
+      transition: 0.3s;
+    }
+    .suspect-card.discarded { opacity: 0.42; filter: grayscale(0.8); }
+    .suspect-icon { font-size: 2.6rem; text-align: center; margin-bottom: 8px; }
+    .suspect-card h3 { font-size: 1.05rem; color: var(--yellow); text-align: center; }
+    .suspect-card .sub { font-size: 0.82rem; color: #cbd5e1; text-align: center; font-weight: 600; margin-bottom: 10px; }
+    .suspect-card .desc { font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
+    .vote-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; justify-content: center; }
+    .vote-pill {
+      background: #2563eb;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .stamp {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%) rotate(-14deg);
+      border: 4px solid var(--red);
+      color: var(--red);
+      font-weight: 900;
+      font-size: 1rem;
+      padding: 6px 10px;
+      background: rgba(11,15,23,0.9);
+      text-align: center;
+      letter-spacing: 1px;
+    }
+
+    /* ACT 2: EVIDENCE WALL (TACHUELAS + HILOS ROJOS) */
+    .wall-container {
+      position: relative;
+      background: radial-gradient(circle, #1c2436 0%, #111724 100%);
+      border: 2px solid #334155;
+      border-radius: 16px;
+      padding: 34px 20px;
+      min-height: 360px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 18px;
+      align-items: center;
+    }
+    #yarnSvg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .pin-node {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .pin-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0b0f17;
+      border: 1px solid #475569;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--yellow);
+    }
+    .tack {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #64748b;
+      border: 3px solid #cbd5e1;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+      transition: 0.3s;
+    }
+    .pin-node.solved .tack {
+      background: var(--red);
+      border-color: #fecaca;
+      box-shadow: 0 0 14px var(--red);
+    }
+    .evidence-card {
+      width: 100%;
+      min-height: 155px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 2px dashed #475569;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .pin-node.solved .evidence-card {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 2px solid var(--yellow);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    .evidence-card h4 { font-size: 0.92rem; margin-bottom: 6px; }
+    .evidence-card p { font-size: 0.8rem; line-height: 1.35; }
+
+    /* ACT 3: CAR-T CHAIN */
+    .cart-brief {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid var(--red);
+      border-radius: 10px;
+      padding: 12px 18px;
+      text-align: center;
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+      color: #fecaca;
+    }
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+    }
+    .station-card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0.5;
+      transition: 0.3s;
+    }
+    .station-card.active {
+      opacity: 1;
+      border-color: var(--blue);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.28);
+    }
+    .station-card.done {
+      opacity: 1;
+      border-color: var(--green);
+      background: rgba(16, 185, 129, 0.12);
+    }
+    .station-tag { font-size: 0.75rem; font-weight: 800; color: var(--blue); text-transform: uppercase; }
+    .station-card.done .station-tag { color: var(--green); }
+    .station-card h4 { font-size: 1rem; margin: 6px 0; }
+    .station-card p { font-size: 0.82rem; color: var(--muted); line-height: 1.35; }
+
+    /* PLAYERS FOOTER */
+    .players-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .player-chip {
+      background: #111827;
+      border: 1px solid #28354d;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+    .player-chip.ready { border-color: var(--green); }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #475569; }
+    .player-chip.ready .status-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* OVERLAYS & BANNERS */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 10, 16, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 24px;
+    }
+    .overlay.show { display: flex; }
+    .banner-box {
+      max-width: 760px;
+      width: 100%;
+      padding: 40px;
+      border-radius: 16px;
+      text-align: center;
+      animation: pop 0.3s ease;
+    }
+    @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .banner-green { background: #064e3b; border: 3px solid var(--green); color: #ecfdf5; }
+    .banner-red { background: #7f1d1d; border: 3px solid var(--red); color: #fef2f2; }
+    .banner-box h2 { font-size: 2.1rem; margin-bottom: 10px; }
+    .banner-box p { font-size: 1.1rem; opacity: 0.9; }
+
+    /* CERTIFICATE */
+    .cert {
+      background: #f8fafc;
+      color: #0f172a;
+      max-width: 820px;
+      width: 100%;
+      border-radius: 16px;
+      border: 6px double #059669;
+      padding: 36px;
+      text-align: center;
+      position: relative;
+    }
+    .cert h2 { font-size: 2rem; color: #065f46; margin-bottom: 6px; }
+    .cert .stamp-ok {
+      display: inline-block;
+      border: 4px solid #059669;
+      color: #059669;
+      font-weight: 900;
+      font-size: 1.2rem;
+      padding: 6px 18px;
+      border-radius: 8px;
+      margin: 14px 0;
+      letter-spacing: 2px;
+    }
+    .cert-team {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .cert-member {
+      background: #e2e8f0;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .cert-stats {
+      display: flex;
+      justify-content: center;
+      gap: 28px;
+      font-weight: 700;
+      font-size: 1rem;
+      margin-top: 10px;
+    }
+
+    /* TOAST ALERT */
+    .toast {
+      position: fixed;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #991b1b;
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      display: none;
+      z-index: 40;
+    }
+
+    /* HIDDEN MASTER CONTROLS (PLAN B WIFI) */
+    .master-trigger {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: #334155;
+      font-size: 1.1rem;
+      cursor: pointer;
+      z-index: 60;
+      opacity: 0.35;
+    }
+    .master-trigger:hover { opacity: 1; color: var(--yellow); }
+    .master-panel {
+      position: fixed;
+      bottom: 44px;
+      right: 12px;
+      background: #0f172a;
+      border: 1px solid var(--yellow);
+      border-radius: 12px;
+      padding: 14px;
+      width: 260px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 60;
+      box-shadow: 0 15px 40px rgba(0,0,0,0.8);
+    }
+    .master-panel.open { display: flex; }
+    .master-panel h4 { font-size: 0.82rem; color: var(--yellow); margin-bottom: 4px; }
+    .master-panel button {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-align: left;
+    }
+    .master-panel button:hover { background: #334155; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span>CSI INMUNOLÓGICO • CASO #07</span>
+      <h1>Motín en la Médula Ósea</h1>
+    </div>
+    <div class="hp-wrapper">
+      <div class="hp-header">
+        <span>HOMEOSTASIS DEL PACIENTE</span>
+        <span id="hpText">100 / 100 HP</span>
+      </div>
+      <div class="hp-bar-bg">
+        <div id="hpFill" class="hp-bar-fill"></div>
+      </div>
+    </div>
+    <div class="timer-box">
+      <div id="timerText" class="timer">10:00</div>
+      <div id="roomLabel" class="room-tag">SALA: CASO07</div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast"></div>
+
+  <main id="stage"></main>
+
+  <!-- OVERLAY BANNER / COLAPSO / CERTIFICADO -->
+  <div id="overlay" class="overlay">
+    <div id="overlayContent"></div>
+  </div>
+
+  <!-- BOTÓN OCULTO DE RESPALDO (TECLA M O CLIC) -->
+  <button class="master-trigger" title="Panel de Control (Tecla M)" onclick="toggleMaster()">⚙️</button>
+  <div id="masterPanel" class="master-panel">
+    <h4>CONTROL MAESTRO (Plan B Wi-Fi)</h4>
+    <button onclick="togglePause()">⏯️ Pausar / Reanudar Reloj</button>
+    <button onclick="adjustHP(50)">💉 Reanimación (+50 HP)</button>
+    <button onclick="forcePhase('lobby')">🏠 Ir a Sala de Espera</button>
+    <button onclick="forcePhase('act1')">1️⃣ Ir a Acto 1 (Sospechosos)</button>
+    <button onclick="forceCountVotes()">🗳️ Forzar Recuento de Votos (Acto 1)</button>
+    <button onclick="forcePhase('act2')">2️⃣ Ir a Acto 2 (Muro e Hilos)</button>
+    <button onclick="solveNextAct2()">📌 Clavar Siguiente Tachuela (Acto 2)</button>
+    <button onclick="forcePhase('act3')">3️⃣ Ir a Acto 3 (CAR-T)</button>
+    <button onclick="solveNextAct3()">🧬 Completar Siguiente Estación (Acto 3)</button>
+    <button onclick="resetGame()" style="color:#fca5a5;">🔄 Reiniciar Partida Completa</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const ROOM = (params.get("room") || "CASO07").toUpperCase();
+    document.getElementById("roomLabel").textContent = `SALA: ${ROOM}`;
+
+    initFirebase();
+
+    const defaultState = () => ({
+      phase: "lobby", // lobby | act1 | act2 | act3 | collapse | victory
+      timeLeft: GAME_DATA.totalSeconds,
+      paused: false,
+      revivedCount: 0,
+      players: {},
+      votes: {},
+      discardedSuspects: [],
+      act2Solved: {}, // {1: true, 2: true...}
+      act3Step: 1,    // 1..5 (6 = done)
+      lastEvent: null
+    });
+
+    let state = defaultState();
+    let timerInterval = null;
+    let roomRef = null;
+    let transitionLock = false;
+
+    function syncState(updates) {
+      state = { ...state, ...updates };
+      if (!isOfflineMode && roomRef) {
+        roomRef.update(updates);
+      } else {
+        render();
+      }
+    }
+
+    function resetGame() {
+      const fresh = defaultState();
+      state = fresh;
+      transitionLock = false;
+      hideOverlay();
+      if (!isOfflineMode && roomRef) {
+        roomRef.set(fresh);
+      } else {
+        render();
+      }
+    }
+
+    // Inicializar sala en Firebase
+    if (!isOfflineMode && db) {
+      roomRef = db.ref(`rooms/${ROOM}`);
+      roomRef.once("value", (snap) => {
+        if (!snap.exists()) roomRef.set(defaultState());
+      });
+
+      roomRef.on("value", (snap) => {
+        if (!snap.exists()) return;
+        const incoming = snap.val();
+        state = {
+          ...defaultState(),
+          ...incoming,
+          players: incoming.players || {},
+          votes: incoming.votes || {},
+          discardedSuspects: incoming.discardedSuspects || [],
+          act2Solved: incoming.act2Solved || {}
+        };
+        checkAutoTransitions();
+        render();
+      });
+
+      // Escuchar acciones enviadas por celulares
+      db.ref(`rooms/${ROOM}/actions`).on("child_added", (snap) => {
+        const act = snap.val();
+        snap.ref.remove();
+        if (act) handlePlayerAction(act);
+      });
+    } else {
+      render();
+    }
+
+    // Reloj maestro (solo corre en tablero.html)
+    timerInterval = setInterval(() => {
+      if (state.paused) return;
+      if (["act1", "act2", "act3"].includes(state.phase)) {
+        if (state.timeLeft > 0) {
+          const nextTime = Math.max(0, state.timeLeft - 1);
+          if (nextTime === 0) {
+            syncState({ timeLeft: 0, phase: "collapse" });
+          } else {
+            syncState({ timeLeft: nextTime });
+          }
+        }
+      }
+    }, 1000);
+
+    function showToast(msg, bg = "#991b1b") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.background = bg;
+      t.style.display = "block";
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = "none"; }, 3600);
+    }
+
+    function applyPenalty(hpLoss, message) {
+      const secLoss = hpLoss * 6;
+      const nextTime = Math.max(0, state.timeLeft - secLoss);
+      showToast(`${message} (-${hpLoss} HP)`);
+      if (nextTime <= 0) {
+        syncState({ timeLeft: 0, phase: "collapse" });
+      } else {
+        syncState({ timeLeft: nextTime });
+      }
+    }
+
+    function handlePlayerAction(act) {
+      if (state.phase === "collapse" || state.phase === "victory") return;
+
+      if (act.type === "act2_submit" && state.phase === "act2") {
+        const levelObj = GAME_DATA.act2Levels.find(l => l.level === act.level);
+        if (!levelObj) return;
+        const card = levelObj.cards.find(c => c.id === act.cardId);
+        if (card && card.correct) {
+          const updated = { ...state.act2Solved, [act.level]: true };
+          showToast(`📌 ¡Evidencia correcta clavada en ${levelObj.label}!`, "#065f46");
+          syncState({ act2Solved: updated });
+        } else {
+          applyPenalty(GAME_DATA.penalties.wrongCard, `⚠️ Pista falsa enviada en ${levelObj.label}`);
+        }
+      }
+
+      if (act.type === "act3_submit" && state.phase === "act3") {
+        if (act.step !== state.act3Step) return;
+        const stObj = GAME_DATA.act3Stations.find(s => s.step === act.step);
+        const opt = stObj.options.find(o => o.id === act.optionId);
+        if (opt && opt.correct) {
+          const bonusSec = GAME_DATA.penalties.stationBonus * 6;
+          const nextTime = Math.min(GAME_DATA.totalSeconds, state.timeLeft + bonusSec);
+          const nextStep = state.act3Step + 1;
+          showToast(`🧬 ${stObj.title} completada (+5% estabilidad)`, "#065f46");
+          if (nextStep > 5) {
+            syncState({ act3Step: 6, timeLeft: nextTime, phase: "victory" });
+          } else {
+            syncState({ act3Step: nextStep, timeLeft: nextTime });
+          }
+        } else {
+          applyPenalty(GAME_DATA.penalties.wrongCard, `🚨 Fallo en protocolo (${stObj.title}) — Tormenta de citocinas`);
+        }
+      }
+    }
+
+    function checkAutoTransitions() {
+      // Acto 1: revisar si ya votaron todos los jugadores conectados (mínimo 1 si es prueba, ideal 5)
+      if (state.phase === "act1") {
+        const activeRoles = Object.keys(state.players);
+        const votedRoles = Object.keys(state.votes);
+        const targetCount = Math.max(activeRoles.length, 5);
+        if (activeRoles.length > 0 && votedRoles.length >= activeRoles.length && activeRoles.length >= 5) {
+          evaluateVotes();
+        }
+      }
+
+      // Acto 2: revisar si las 5 tachuelas están completas
+      if (state.phase === "act2" && !transitionLock) {
+        const solvedCount = Object.values(state.act2Solved).filter(Boolean).length;
+        if (solvedCount >= 5) {
+          transitionLock = true;
+          runAct2ToAct3Sequence();
+        }
+      }
+    }
+
+    function evaluateVotes() {
+      const counts = {};
+      Object.values(state.votes).forEach(sId => {
+        counts[sId] = (counts[sId] || 0) + 1;
+      });
+      const entries = Object.entries(counts);
+      if (entries.length === 0) return;
+
+      entries.sort((a, b) => b[1] - a[1]);
+      const topVotes = entries[0][1];
+      const tied = entries.filter(e => e[1] === topVotes);
+
+      if (tied.length > 1) {
+        // Empate -> Strike menor (-20 HP)
+        syncState({ votes: {} });
+        applyPenalty(GAME_DATA.penalties.strikeMinor, "⚖️ EMPATE EN VOTACIÓN (Strike Menor)");
+        return;
+      }
+
+      const chosenId = Number(entries[0][0]);
+      const suspect = GAME_DATA.suspects.find(s => s.id === chosenId);
+
+      if (suspect && suspect.isCulprit) {
+        showToast("🎯 ¡CULPABLE IDENTIFICADO: Leucemia Linfoblástica Aguda!", "#065f46");
+        syncState({ votes: {}, phase: "act2" });
+      } else {
+        const discarded = [...new Set([...state.discardedSuspects, chosenId])];
+        syncState({ votes: {}, discardedSuspects: discarded });
+        applyPenalty(GAME_DATA.penalties.strikeMajor, `❌ ${suspect.alias} ES INOCENTE (Strike Mayor)`);
+      }
+    }
+
+    function runAct2ToAct3Sequence() {
+      showBanner("banner-green", "✅ CADENA DEL CRIMEN RECONSTRUIDA", "Los 5 niveles biológicos han sido conectados en el muro de evidencia.");
+      setTimeout(() => {
+        showBanner("banner-red", "🚨 INMUNIDAD NATURAL SUPERADA", "SE REQUIERE INTERVENCIÓN BIOMÉDICA.");
+        setTimeout(() => {
+          hideOverlay();
+          transitionLock = false;
+          syncState({ phase: "act3" });
+        }, 4200);
+      }, 3600);
+    }
+
+    function showBanner(cls, title, sub) {
+      const ov = document.getElementById("overlay");
+      document.getElementById("overlayContent").innerHTML = `
+        <div class="banner-box ${cls}">
+          <h2>${title}</h2>
+          <p>${sub}</p>
+        </div>
+      `;
+      ov.classList.add("show");
+    }
+
+    function hideOverlay() {
+      document.getElementById("overlay").classList.remove("show");
+    }
+
+    function revivePatient() {
+      const nextTime = Math.min(GAME_DATA.totalSeconds, state.timeLeft + GAME_DATA.penalties.reviveBonus * 6);
+      const returnPhase = state.act3Step > 1 ? "act3" : (Object.keys(state.act2Solved).length > 0 ? "act2" : "act1");
+      hideOverlay();
+      syncState({
+        timeLeft: nextTime,
+        revivedCount: (state.revivedCount || 0) + 1,
+        phase: returnPhase
+      });
+      showToast("⚡ Reanimación de Emergencia aplicada (+50 HP)", "#1d4ed8");
+    }
+
+    // ================= RENDER =================
+    function render() {
+      const hp = secondsToHP(state.timeLeft);
+      document.getElementById("hpText").textContent = `${hp} / 100 HP`;
+      document.getElementById("timerText").textContent = formatTime(state.timeLeft);
+
+      const fill = document.getElementById("hpFill");
+      fill.style.width = `${hp}%`;
+      fill.style.background = hp > 60 ? "#10b981" : (hp > 34 ? "#f59e0b" : "#ef4444");
+
+      const stage = document.getElementById("stage");
+
+      if (state.phase === "collapse") {
+        document.getElementById("overlayContent").innerHTML = `
+          <div class="banner-box banner-red">
+            <h2>⚠️ COLAPSO SISTÉMICO (0 HP)</h2>
+            <p style="margin-bottom:24px;">El paciente ha perdido la homeostasis. Aplica el protocolo de emergencia para continuar la investigación.</p>
+            <button class="btn-primary" onclick="revivePatient()">⚡ Reanimación de Emergencia (+50 HP / +5 min)</button>
+          </div>
+        `;
+        document.getElementById("overlay").classList.add("show");
+      } else if (state.phase === "victory") {
+        const finalHP = secondsToHP(state.timeLeft);
+        const usedTime = formatTime(GAME_DATA.totalSeconds - state.timeLeft);
+        const badgeText = state.revivedCount > 0 ? `Resuelto con Reanimación (${state.revivedCount}x)` : "Diagnóstico Impecable";
+        const teamHtml = Object.values(GAME_DATA.roles).map(r => {
+          const p = state.players[r.id];
+          return `<div class="cert-member"><strong>${r.icon} ${r.name}</strong><br>${p ? p.name : "Equipo CSI"}</div>`;
+        }).join("");
+
+        document.getElementById("overlayContent").innerHTML = `
+          <div class="cert">
+            <div style="font-size:0.85rem;font-weight:800;color:#475569;letter-spacing:2px;">EXPEDIENTE FINAL #07 — CASO CERRADO</div>
+            <h2>Leucemia Linfoblástica Aguda Neutralizada</h2>
+            <p>Terapia con Células CAR-T completada exitosamente.</p>
+            <div class="stamp-ok">HOMEOSTASIS RESTAURADA • 100/100</div>
+            <div class="cert-team">${teamHtml}</div>
+            <div class="cert-stats">
+              <span>⏱️ Tiempo: ${usedTime}</span>
+              <span>💚 HP Conservado: ${finalHP}/100</span>
+              <span>🏅 ${badgeText}</span>
+            </div>
+          </div>
+        `;
+        document.getElementById("overlay").classList.add("show");
+      } else if (!transitionLock) {
+        hideOverlay();
+      }
+
+      if (state.phase === "lobby") {
+        const slots = Object.values(GAME_DATA.roles).map(r => {
+          const p = state.players[r.id];
+          return `
+            <div class="role-slot ${p ? "joined" : ""}">
+              <div class="icon">${r.icon}</div>
+              <div class="rname">${r.name}</div>
+              <div class="pname">${p ? p.name : "Esperando..."}</div>
+            </div>
+          `;
+        }).join("");
+
+        stage.innerHTML = `
+          <div class="lobby-box">
+            <div class="pill" style="background:#f5b700;color:#0b0f17;padding:4px 12px;border-radius:999px;font-weight:800;font-size:0.8rem;">SALA ${ROOM}</div>
+            <h2 style="margin:12px 0 8px;">Conectando Equipo de 5 Detectives</h2>
+            <p style="color:#94a3b8;">Escaneen o entren desde sus celulares a <strong>detective.html</strong> con el código <strong>${ROOM}</strong> y elijan su rol.</p>
+            <div class="lobby-roles">${slots}</div>
+            <button class="btn-primary" onclick="startCase()">🚨 Iniciar Investigación (10:00)</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.phase === "act1") {
+        const cards = GAME_DATA.suspects.map(s => {
+          const isDiscarded = state.discardedSuspects.includes(s.id);
+          const voters = Object.entries(state.votes)
+            .filter(([role, sId]) => Number(sId) === s.id)
+            .map(([role]) => `<span class="vote-pill">${GAME_DATA.roles[role]?.name || role}</span>`)
+            .join("");
+
+          return `
+            <div class="suspect-card ${isDiscarded ? "discarded" : ""}">
+              <div>
+                <div class="suspect-icon">${s.icon}</div>
+                <h3>${s.alias}</h3>
+                <div class="sub">${s.subtitle}</div>
+                <p class="desc">${s.profile}</p>
+              </div>
+              <div class="vote-badges">${voters}</div>
+              ${isDiscarded ? '<div class="stamp">INOCENTE<br>DESCARTADO</div>' : ''}
+            </div>
+          `;
+        }).join("");
+
+        stage.innerHTML = `
+          <div>
+            <div class="act-title">
+              <div class="pill">ACTO 1 • DEDUCCIÓN Y DESCARTE</div>
+              <h2>¿Quién provocó el motín en la médula ósea?</h2>
+              <p>Lean sus pistas secretas en voz alta y voten por el culpable real desde su celular.</p>
+            </div>
+            <div class="suspects-grid">${cards}</div>
+          </div>
+          ${renderPlayersFooter("act1")}
+        `;
+        return;
+      }
+
+      if (state.phase === "act2") {
+        const nodes = GAME_DATA.act2Levels.map(lvl => {
+          const solved = !!state.act2Solved[lvl.level];
+          const okCard = lvl.cards.find(c => c.correct);
+          const role = GAME_DATA.roles[lvl.roleId];
+          return `
+            <div class="pin-node ${solved ? "solved" : ""}" id="pin-${lvl.level}">
+              <div class="pin-header">
+                <span class="tack" id="tack-${lvl.level}"></span>
+                <span>${lvl.label}</span>
+              </div>
+              <div class="evidence-card">
+                ${solved
+                  ? `<h4>${okCard.title}</h4><p>${okCard.desc}</p>`
+                  : `<p style="color:#64748b;">Esperando evidencia de:<br><strong>${role.icon} ${role.name}</strong></p>`
+                }
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        stage.innerHTML = `
+          <div>
+            <div class="act-title">
+              <div class="pill">ACTO 2 • MURO DE EVIDENCIA</div>
+              <h2>Conectando los Hilos del Crimen</h2>
+              <p>Cada detective debe clavar la tarjeta correcta de su nivel biológico. Los hilos rojos unirán tachuelas adyacentes.</p>
+            </div>
+            <div class="wall-container" id="wallBox">
+              <svg id="yarnSvg"></svg>
+              ${nodes}
+            </div>
+          </div>
+          ${renderPlayersFooter("act2")}
+        `;
+        requestAnimationFrame(drawYarnLines);
+        return;
+      }
+
+      if (state.phase === "act3") {
+        const stations = GAME_DATA.act3Stations.map(st => {
+          const done = state.act3Step > st.step;
+          const active = state.act3Step === st.step;
+          const role = GAME_DATA.roles[st.roleId];
+          const okOpt = st.options.find(o => o.correct);
+
+          return `
+            <div class="station-card ${done ? "done" : (active ? "active" : "")}">
+              <div>
+                <div class="station-tag">${done ? "✅ COMPLETADA" : (active ? "🔵 EN TURNO" : "🔒 BLOQUEADA")}</div>
+                <h4>${st.title}</h4>
+                <p style="color:#cbd5e1;font-weight:600;margin-bottom:8px;">${role.icon} ${role.name}</p>
+                <p>${done ? `<strong>${okOpt.title}:</strong> ${okOpt.desc}` : (active ? "Selecciona el procedimiento correcto en tu celular." : "Se desbloquea al completar la estación anterior.")}</p>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        stage.innerHTML = `
+          <div>
+            <div class="act-title">
+              <div class="pill">ACTO 3 • PROTOCOLO BIOMÉDICO CAR-T</div>
+              <h2>Línea de Bioingeniería en Cadena</h2>
+            </div>
+            <div class="cart-brief">
+              <strong>¿Por qué fallaron las defensas naturales?</strong> Los linfoblastos ocultaron sus moléculas <strong>MHC Clase I</strong>, volviéndose invisibles para los linfocitos T CD8+. Ejecuten las 5 estaciones en orden para reprogramar linfocitos CAR-T.
+            </div>
+            <div class="stations-grid">${stations}</div>
+          </div>
+          ${renderPlayersFooter("act3")}
+        `;
+      }
+    }
+
+    function renderPlayersFooter(act) {
+      const chips = Object.values(GAME_DATA.roles).map(r => {
+        const p = state.players[r.id];
+        let ready = false;
+        let label = p ? p.name : "Sin conectar";
+
+        if (act === "act1" && state.votes[r.id]) { ready = true; label += " (Votó)"; }
+        if (act === "act2" && state.act2Solved[r.act2Level]) { ready = true; label += " (Clavada)"; }
+        if (act === "act3" && state.act3Step > r.act3Step) { ready = true; label += " (Listo)"; }
+
+        return `
+          <div class="player-chip ${ready ? "ready" : ""}">
+            <span><strong>${r.icon} ${r.name}:</strong> ${label}</span>
+            <span class="status-dot"></span>
+          </div>
+        `;
+      }).join("");
+      return `<div class="players-bar">${chips}</div>`;
+    }
+
+    // Dibujar hilos rojos SVG solo entre tachuelas adyacentes que ya tienen tarjeta
+    function drawYarnLines() {
+      const svg = document.getElementById("yarnSvg");
+      const box = document.getElementById("wallBox");
+      if (!svg || !box) return;
+      const boxRect = box.getBoundingClientRect();
+      let lines = "";
+
+      for (let i = 1; i < 5; i++) {
+        if (state.act2Solved[i] && state.act2Solved[i + 1]) {
+          const t1 = document.getElementById(`tack-${i}`)?.getBoundingClientRect();
+          const t2 = document.getElementById(`tack-${i + 1}`)?.getBoundingClientRect();
+          if (t1 && t2) {
+            const x1 = t1.left - boxRect.left + t1.width / 2;
+            const y1 = t1.top - boxRect.top + t1.height / 2;
+            const x2 = t2.left - boxRect.left + t2.width / 2;
+            const y2 = t2.top - boxRect.top + t2.height / 2;
+            const midY = (y1 + y2) / 2 + 22;
+            lines += `<path d="M ${x1} ${y1} Q ${(x1+x2)/2} ${midY} ${x2} ${y2}" stroke="#ef4444" stroke-width="3.5" fill="none" stroke-linecap="round" />`;
+          }
+        }
+      }
+      svg.innerHTML = lines;
+    }
+    window.addEventListener("resize", drawYarnLines);
+
+    // ================= CONTROLES MAESTROS (PLAN B) =================
+    function startCase() { syncState({ phase: "act1", paused: false }); }
+    function toggleMaster() { document.getElementById("masterPanel").classList.toggle("open"); }
+    function togglePause() { syncState({ paused: !state.paused }); }
+    function adjustHP(pts) {
+      const next = Math.min(GAME_DATA.totalSeconds, state.timeLeft + pts * 6);
+      syncState({ timeLeft: next });
+    }
+    function forcePhase(p) { syncState({ phase: p }); }
+    function forceCountVotes() { evaluateVotes(); }
+    function solveNextAct2() {
+      for (let i = 1; i <= 5; i++) {
+        if (!state.act2Solved[i]) {
+          const updated = { ...state.act2Solved, [i]: true };
+          syncState({ act2Solved: updated });
+          checkAutoTransitions();
+          break;
+        }
+      }
+    }
+    function solveNextAct3() {
+      if (state.act3Step <= 5) {
+        const nextStep = state.act3Step + 1;
+        syncState({ act3Step: nextStep, phase: nextStep > 5 ? "victory" : "act3" });
+      }
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() === "m") toggleMaster();
+    });
+  </script>
+</body>
+</html>
