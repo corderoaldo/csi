@@ -1,7 +1,7 @@
 // =========================================================
 // 1. CONFIGURACIÓN DE FIREBASE (Pega aquí tus datos reales)
 // =========================================================
-const firebaseConfig = {
+const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBh_fo7CJigvI9Nd_gT6PDVaajjrx6ePs4",
   authDomain: "csi-inmunologico.firebaseapp.com",
   databaseURL: "https://csi-inmunologico-default-rtdb.firebaseio.com",
